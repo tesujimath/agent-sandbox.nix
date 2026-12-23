@@ -1,0 +1,71 @@
+# agent-sandbox.nix
+
+Run the [dirge](https://dirge-code.github.io/) coding agent inside a Docker
+container on a dedicated Colima VM, with:
+
+- access only to the one project directory you give it
+- no route to the internet except through a proxy that allows only the hosts
+  in [allowlist.txt](allowlist.txt)
+- no access to the Mac's home directory, Keychain, SSH agent or credentials
+
+Inside the container, dirge runs in `yolo` permission mode. The sandbox is
+the security boundary, so anything the agent does in there is accepted. See
+[RISKS.md](RISKS.md) for what that boundary does and doesn't cover.
+
+## Usage
+
+```sh
+export MODELHUB_QWEN_APIKEY=...
+nix run ~/vc/smartly/agent-sandbox.nix -- run ~/vc/smartly/SomeProject
+```
+
+| Command | What it does |
+|---|---|
+| `run <project> [dirge args]` | Run dirge in the sandbox on `<project>` |
+| `shell <project>` | Open bash in the sandbox instead, e.g. to check what the agent can see |
+| `forget <project>` | Delete the project's dirge data volume, which holds dirge's global memory |
+| `vm-start`, `vm-stop` | Start or stop the `agent-sandbox` Colima VM |
+
+The first `run` creates the Colima VM and loads the images. After that, a run
+only reloads the images when the flake's outputs change.
+
+Projects must be ordinary git clones, not worktrees, under `~/vc/smartly`.
+That directory is the only thing the VM mounts. To use a different directory,
+set `AGENT_SANDBOX_ROOT`. Changing the mount of an existing VM requires
+`colima delete -p agent-sandbox` first.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `flake.nix` | Builds the images for `aarch64-linux` and the `agent-sandbox` launcher for the Mac |
+| `nix/images.nix` | The dirge image (with its baked-in dirge config and git config) and the Squid proxy image |
+| `allowlist.txt` | Hosts the proxy lets through. Edit it and rerun; the images rebuild |
+| `compose.yml` | The two containers and the internal network |
+| `agent-sandbox.sh` | The launcher script |
+
+The dirge config is baked into the image at `/etc/dirge/config.json`. It
+points at Datacom modelhub, turns off the default Exa MCP server and the web
+tools, and sets `yolo` mode. A project's own `.dirge/config.json` is merged on
+top of it.
+
+The image trusts the Zscaler corporate roots taken from
+`sandbox-devtools-infra.nix`.
+
+## Requirements
+
+- An `aarch64-linux` Nix builder, e.g. nix-darwin's `nix.linux-builder`.
+- Colima. The launcher brings its own `colima`, `docker` and `docker-compose`.
+
+## How the network restriction works
+
+The agent container sits only on `sandbox`, a Docker network with
+`internal: true`. That network has no gateway, so the agent has no route to
+the internet, the Mac or the LAN, and gets no external DNS. The Squid
+container is on both `sandbox` and an ordinary bridge network. It accepts
+`CONNECT` to port 443 and plain HTTP, but only for hosts in the allowlist, and
+answers 403 to everything else.
+
+`HTTPS_PROXY` is set so that dirge, git and curl use the proxy. Setting it
+doesn't enforce anything on its own: a program that ignores it simply can't
+connect.

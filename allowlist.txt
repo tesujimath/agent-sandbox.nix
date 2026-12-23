@@ -1,0 +1,6 @@
+# Hosts the sandboxed agent may reach through the egress proxy.
+# Squid dstdomain syntax: a leading dot matches the domain and all subdomains.
+# Every entry is also a channel the agent can send data out through.
+
+# Datacom modelhub (dirge's model provider)
+uat-api-a4dqc5a8exc6gxbf.a03.azurefd.net

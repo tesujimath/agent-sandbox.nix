@@ -1,0 +1,65 @@
+{
+  "nodes": {
+    "dirge": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795476557,
+        "narHash": "sha256-IiEz8jB6pkn8eo53F14hJx9lAqeC/8Eb7pEQ7qBgkbA=",
+        "owner": "dirge-code",
+        "repo": "dirge",
+        "rev": "969ab37398a613ea44dc350786f7befc497466f2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "dirge-code",
+        "repo": "dirge",
+        "type": "github"
+      }
+    },
+    "infra": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796853667,
+        "narHash": "sha256-6S82Q8/hh6kpHy9T3WLQL81ZESKQX56znj8rY667yvc=",
+        "ref": "refs/heads/main",
+        "rev": "ad0e4ea0967dda2832545da616ac98bc62600e3a",
+        "revCount": 5,
+        "type": "git",
+        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/sandbox-devtools-infra.nix"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/sandbox-devtools-infra.nix"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "dirge": "dirge",
+        "infra": "infra",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

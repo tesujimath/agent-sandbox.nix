@@ -1,0 +1,43 @@
+# Driven by agent-sandbox.sh, which sets the image names and PROJECT_DIR and
+# uses a per-project compose project name, so each project gets its own
+# dirge-data volume.
+
+services:
+  dirge:
+    image: ${AGENT_IMAGE:?}
+    networks: [sandbox]
+    depends_on: [proxy]
+    stdin_open: true
+    tty: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 4
+    mem_limit: 6g
+    pids_limit: 1024
+    environment:
+      MODELHUB_QWEN_APIKEY: ${MODELHUB_QWEN_APIKEY:-}
+      HTTPS_PROXY: http://proxy:3128
+      HTTP_PROXY: http://proxy:3128
+      https_proxy: http://proxy:3128
+      http_proxy: http://proxy:3128
+    volumes:
+      - ${PROJECT_DIR:?}:/work
+      # Anything here would run on the Mac the next time git runs there.
+      - ${PROJECT_DIR:?}/.git/hooks:/work/.git/hooks:ro
+      - ${PROJECT_DIR:?}/.git/config:/work/.git/config:ro
+      - dirge-data:/home/agent/.local/share/dirge
+
+  proxy:
+    image: ${PROXY_IMAGE:?}
+    networks: [sandbox, egress]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+networks:
+  sandbox:
+    internal: true
+  egress: {}
+
+volumes:
+  dirge-data: {}

@@ -1,0 +1,132 @@
+# Risks
+
+This assumes the realistic threat: the agent is steered by prompt injection,
+for example through a file in the repo, or makes a destructive mistake. Inside
+the container, anything goes, including Janet plugins, MCP servers and
+arbitrary shell commands. What matters is what can get out.
+
+## Mitigated
+
+| Risk | Mitigation |
+|---|---|
+| Reading files outside the project (home directory, `~/.ssh`, `~/.aws`, other repos) | The container mounts only the project directory. The VM mounts only `~/vc/smartly`. |
+| macOS Keychain, SSH agent, browser sessions | The agent runs in a Linux VM with no route to them and nothing forwarded. |
+| Credentials in agent config dirs (`~/.claude`, `~/.codex`, `~/.config/dirge`) | Not mounted. The dirge config is baked into the image, and dirge's state lives in a Docker volume. |
+| Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt`, on port 443 or plain HTTP. |
+| DNS exfiltration | The internal network can't resolve external names. Only the proxy does DNS. |
+| Reaching the Mac, the LAN or corporate services | The internal network has no gateway. The proxy's allowlist excludes them. |
+| Git hooks that run on the Mac | `.git/hooks` is mounted read-only. |
+| `.git/config` settings that run commands on the Mac (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, filter drivers, aliases) | `.git/config` is mounted read-only. |
+| Root inside the container, adding capabilities, setuid | Runs as UID 1000, with `cap_drop: ALL` and `no-new-privileges`. |
+| Changing its own tools | `/nix/store` in the image is owned by root. There's no package manager. |
+| One project's injected memory affecting another project | dirge's global memory is in a separate Docker volume for each project. |
+| Container escape reaching your files | The escape lands in the `agent-sandbox` VM, which sees only `~/vc/smartly`. It doesn't see your home directory. |
+| Fork bombs, runaway memory | `pids_limit`, `mem_limit` and `cpus` in `compose.yml`. |
+| Unpinned agent versions | dirge, nixpkgs and the CA source are pinned in `flake.lock`. `nix flake update dirge` gives a diff of exactly what you're trusting. |
+
+## Remaining, and what could be done
+
+### 1. Files in the project that run on the Mac later (highest risk)
+
+The agent can write anything in the project, and some of it runs outside the
+sandbox:
+
+- **`flake.nix` and `.envrc` with nix-direnv.** direnv asks you to re-allow a
+  changed `.envrc`, but a changed `flake.nix` is re-evaluated without asking.
+  A `shellHook` added by the agent runs on the Mac the next time you `cd` in.
+- Build and test entry points you run on the Mac: `Makefile`,
+  `package.json` scripts, `*.csproj` build targets, test files.
+- Editor and tool config: `.vscode/tasks.json` and `.vscode/settings.json`,
+  `.claude/settings.json` hooks and `.mcp.json`, and `.dirge/` if you ever run
+  dirge outside the sandbox.
+- `.github/workflows/`: if pushed, they run in CI with CI's secrets.
+
+What you can do:
+
+- Review `git diff` (and `git status` for untracked files) before your shell,
+  editor or build touches the project. Look closely at changes to the files
+  above.
+- For untrusted work, let the agent work on a separate clone under
+  `~/vc/smartly` that your shell doesn't auto-load, and bring changes back with
+  `git fetch` from that clone. This means only reviewed commits reach your
+  real checkout.
+- Turn off direnv's automatic loading for that clone, or don't `direnv allow`
+  it.
+
+### 2. Data the agent can read can leave through allowed hosts
+
+Anything in the project, including `.env` files, secrets in git history and
+test fixtures, goes to modelhub as part of normal operation. Every other
+allowlisted host is another way out: even a GET to a public host can carry
+data in its URL.
+
+What you can do:
+
+- Keep secrets out of projects you open in the sandbox.
+- Keep `allowlist.txt` short. Prefer registries and mirrors that only serve
+  content over hosts that accept user content, such as GitHub, gists and
+  pastebins.
+- For full visibility, enable Squid TLS bumping so the proxy can log request
+  bodies. This means giving the agent a proxy CA to trust. It's a significant
+  extra step.
+
+### 3. Damage to the project
+
+The agent can delete files, make commits and rewrite history. It can't push,
+because there are no credentials and GitHub isn't allowlisted.
+
+What you can do: commit or push before starting a session, or use the
+separate-clone workflow above.
+
+### 4. The modelhub API key
+
+It's in the container's environment, so the agent can read it. Because only
+the allowlisted hosts are reachable, the only place it can use the key is
+modelhub itself.
+
+What you can do: use a key that only the sandbox uses, so it can be revoked
+on its own, with a spending limit if modelhub supports one.
+
+### 5. The project's own dirge config
+
+A project's `.dirge/config.json` and `.dirge/plugins/` are merged on top of
+the baked-in config, and the agent can write them. Inside the sandbox, the
+proxy still limits what they can do. They matter only if you run dirge on the
+Mac against that project. That's covered by risk 1.
+
+### 6. Container or VM escape
+
+These are unlikely, but possible through a kernel or runc bug. An escape to
+the VM gets:
+
+- write access to all of `~/vc/smartly`
+- the VM's Docker daemon
+- the VM's unrestricted network access
+
+Getting from the VM onto the Mac needs a second, Virtualization.framework
+escape.
+
+What you can do:
+
+- Keep Colima and its VM image updated (`colima delete` and `colima start`
+  recreate it).
+- Point `AGENT_SANDBOX_ROOT` at a smaller directory, such as one that holds
+  only scratch clones.
+- Use one VM per project if you want the strongest separation.
+
+### 7. Dependency installs and builds that need the network
+
+Package registries aren't allowlisted, so `npm install`, `dotnet restore`,
+`cargo build` and similar fail. This is a usability cost rather than a risk.
+Adding a registry to the allowlist is reasonable, but it brings in
+supply-chain risk: packages the agent installs run code in the sandbox.
+That's acceptable by design, but those packages may also end up in files you
+later run on the Mac (risk 1).
+
+### 8. Pinned but unaudited components
+
+dirge is built from source at the locked revision, without review. Squid and
+the rest of the image come from nixpkgs.
+
+What you can do: read the dirge changelog or diff before running
+`nix flake update dirge`.
