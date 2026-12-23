@@ -50,7 +50,7 @@ tools, and sets `yolo` mode. A project's own `.dirge/config.json` is merged on
 top of it.
 
 The image trusts the Zscaler corporate roots taken from
-`sandbox-devtools-infra.nix`.
+`devtools-infra.nix`.
 
 ## Requirements
 

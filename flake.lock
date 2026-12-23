@@ -23,17 +23,17 @@
     "infra": {
       "flake": false,
       "locked": {
-        "lastModified": 1796853667,
-        "narHash": "sha256-6S82Q8/hh6kpHy9T3WLQL81ZESKQX56znj8rY667yvc=",
+        "lastModified": 1797996740,
+        "narHash": "sha256-27FPRjr0WKGqI4TYrTFlSdtxRKc9qphlTc4DtfIJLDQ=",
         "ref": "refs/heads/main",
-        "rev": "ad0e4ea0967dda2832545da616ac98bc62600e3a",
-        "revCount": 5,
+        "rev": "a68045898f1c0ac42c1466fb0c2149f0cee47b73",
+        "revCount": 7,
         "type": "git",
-        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/sandbox-devtools-infra.nix"
+        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/devtools-infra.nix"
       },
       "original": {
         "type": "git",
-        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/sandbox-devtools-infra.nix"
+        "url": "ssh://datacom@datacom.ghe.com/Datacom-Smartly/devtools-infra.nix"
       }
     },
     "nixpkgs": {

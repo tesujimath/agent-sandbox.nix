@@ -9,7 +9,7 @@
     };
     # Zscaler intercepts TLS, so the agent must trust the corporate roots.
     infra = {
-      url = "git+ssh://datacom@datacom.ghe.com/Datacom-Smartly/sandbox-devtools-infra.nix";
+      url = "git+ssh://datacom@datacom.ghe.com/Datacom-Smartly/devtools-infra.nix";
       flake = false;
     };
   };
