@@ -15,16 +15,34 @@ let
     map lib.trim (lib.splitString "\n" (builtins.readFile ../allowlist.txt))
   );
 
+  # oMLX on the Mac. Colima's VM resolves host.lima.internal to the Mac's
+  # loopback, so only the proxy may reach it, and only on this port.
+  omlx = {
+    host = "host.lima.internal";
+    port = 8000;
+  };
+
   dirgeConfig = pkgs.writeTextDir "etc/dirge/config.json" (
     builtins.toJSON {
-      provider = "datacom-modelhub-local-slm";
+      provider = "omlx";
       max_tokens = 32768;
-      providers.datacom-modelhub-local-slm = {
-        provider_type = "openai";
-        base_url = "https://uat-api-a4dqc5a8exc6gxbf.a03.azurefd.net/v1";
-        api_key_env = "MODELHUB_QWEN_APIKEY";
-        model = "qwen";
-        context_window = 204800;
+      providers = {
+        omlx = {
+          provider_type = "openai";
+          base_url = "http://${omlx.host}:${toString omlx.port}/v1";
+          api_key_env = "LOCALHOST_OMLX_APIKEY";
+          model = "Qwen4-35B-A3B-oQ4e-mtp";
+          context_window = 204800;
+          # Plaintext only between the proxy and the Mac's loopback.
+          allow_insecure = true;
+        };
+        datacom-modelhub-local-slm = {
+          provider_type = "openai";
+          base_url = "https://uat-api-a4dqc5a8exc6gxbf.a03.azurefd.net/v1";
+          api_key_env = "MODELHUB_QWEN_APIKEY";
+          model = "qwen";
+          context_window = 204800;
+        };
       };
       # The container is the security boundary, so don't prompt for every action.
       default_permission_mode = "yolo";
@@ -53,9 +71,12 @@ let
     acl allowed dstdomain ${lib.concatStringsSep " " allowlist}
     acl SSL_ports port 443
     acl CONNECT method CONNECT
+    acl omlx dstdomain -n ${omlx.host}
+    acl omlx_port port ${toString omlx.port}
 
-    http_access deny CONNECT !SSL_ports
-    http_access allow allowed
+    http_access allow CONNECT allowed SSL_ports
+    # host.lima.internal is the Mac's loopback, so allow only oMLX's port.
+    http_access allow !CONNECT omlx omlx_port
     http_access deny all
 
     cache deny all

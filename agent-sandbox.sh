@@ -76,8 +76,8 @@ cmd="${1:-}"
 shift || true
 case "$cmd" in
   run)
-    if [[ -z "${MODELHUB_QWEN_APIKEY:-}" ]]; then
-      echo "error: MODELHUB_QWEN_APIKEY is not set" >&2
+    if [[ -z "${LOCALHOST_OMLX_APIKEY:-}${MODELHUB_QWEN_APIKEY:-}" ]]; then
+      echo "error: set LOCALHOST_OMLX_APIKEY (oMLX, the default) or MODELHUB_QWEN_APIKEY (with --provider datacom-modelhub-local-slm)" >&2
       exit 1
     fi
     project_args "$@"

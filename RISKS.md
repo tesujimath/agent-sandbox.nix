@@ -12,9 +12,9 @@ arbitrary shell commands. What matters is what can get out.
 | Reading files outside the project (home directory, `~/.ssh`, `~/.aws`, other repos) | The container mounts only the project directory. The VM mounts only `~/vc/smartly`. |
 | macOS Keychain, SSH agent, browser sessions | The agent runs in a Linux VM with no route to them and nothing forwarded. |
 | Credentials in agent config dirs (`~/.claude`, `~/.codex`, `~/.config/dirge`) | Not mounted. The dirge config is baked into the image, and dirge's state lives in a Docker volume. |
-| Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt`, on port 443 or plain HTTP. |
+| Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt` on port 443, and oMLX on the Mac. |
 | DNS exfiltration | The internal network can't resolve external names. Only the proxy does DNS. |
-| Reaching the Mac, the LAN or corporate services | The internal network has no gateway. The proxy's allowlist excludes them. |
+| Reaching the Mac, the LAN or corporate services | The internal network has no gateway. The proxy's allowlist excludes them, except oMLX on the Mac's port 8000, and only by the name `host.lima.internal`. |
 | Git hooks that run on the Mac | `.git/hooks` is mounted read-only. |
 | `.git/config` settings that run commands on the Mac (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, filter drivers, aliases) | `.git/config` is mounted read-only. |
 | Root inside the container, adding capabilities, setuid | Runs as UID 1000, with `cap_drop: ALL` and `no-new-privileges`. |
@@ -56,7 +56,7 @@ What you can do:
 ### 2. Data the agent can read can leave through allowed hosts
 
 Anything in the project, including `.env` files, secrets in git history and
-test fixtures, goes to modelhub as part of normal operation. Every other
+test fixtures, goes to the model provider (oMLX or modelhub) as part of normal operation. Every other
 allowlisted host is another way out: even a GET to a public host can carry
 data in its URL.
 
@@ -78,11 +78,13 @@ because there are no credentials and GitHub isn't allowlisted.
 What you can do: commit or push before starting a session, or use the
 separate-clone workflow above.
 
-### 4. The modelhub API key
+### 4. The model API keys
 
-It's in the container's environment, so the agent can read it. Because only
-the allowlisted hosts are reachable, the only place it can use the key is
-modelhub itself.
+The oMLX and modelhub keys are in the container's environment, so the agent
+can read them. Because only the allowlisted hosts are reachable, the only
+places it can use them are oMLX and modelhub themselves. The agent can also
+call any oMLX endpoint on port 8000, not just chat completions, e.g. to load
+or unload models if oMLX allows that with the same key.
 
 What you can do: use a key that only the sandbox uses, so it can be revoked
 on its own, with a spending limit if modelhub supports one.

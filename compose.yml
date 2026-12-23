@@ -15,6 +15,7 @@ services:
     mem_limit: 6g
     pids_limit: 1024
     environment:
+      LOCALHOST_OMLX_APIKEY: ${LOCALHOST_OMLX_APIKEY:-}
       MODELHUB_QWEN_APIKEY: ${MODELHUB_QWEN_APIKEY:-}
       HTTPS_PROXY: http://proxy:3128
       HTTP_PROXY: http://proxy:3128

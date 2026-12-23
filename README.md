@@ -5,7 +5,7 @@ container on a dedicated Colima VM, with:
 
 - access only to the one project directory you give it
 - no route to the internet except through a proxy that allows only the hosts
-  in [allowlist.txt](allowlist.txt)
+  in [allowlist.txt](allowlist.txt), plus oMLX on the Mac's port 8000
 - no access to the Mac's home directory, Keychain, SSH agent or credentials
 
 Inside the container, dirge runs in `yolo` permission mode. The sandbox is
@@ -15,9 +15,13 @@ the security boundary, so anything the agent does in there is accepted. See
 ## Usage
 
 ```sh
-export MODELHUB_QWEN_APIKEY=...
+export LOCALHOST_OMLX_APIKEY=...
 nix run ~/vc/smartly/agent-sandbox.nix -- run ~/vc/smartly/SomeProject
 ```
+
+The default model is the one oMLX serves on the Mac at `127.0.0.1:8000`. To
+use modelhub instead, set `MODELHUB_QWEN_APIKEY` and add
+`--provider datacom-modelhub-local-slm` after the project.
 
 | Command | What it does |
 |---|---|
@@ -45,7 +49,7 @@ set `AGENT_SANDBOX_ROOT`. Changing the mount of an existing VM requires
 | `agent-sandbox.sh` | The launcher script |
 
 The dirge config is baked into the image at `/etc/dirge/config.json`. It
-points at Datacom modelhub, turns off the default Exa MCP server and the web
+points at oMLX on the Mac, with Datacom modelhub as a second provider, turns off the default Exa MCP server and the web
 tools, and sets `yolo` mode. A project's own `.dirge/config.json` is merged on
 top of it.
 
@@ -63,8 +67,9 @@ The agent container sits only on `sandbox`, a Docker network with
 `internal: true`. That network has no gateway, so the agent has no route to
 the internet, the Mac or the LAN, and gets no external DNS. The Squid
 container is on both `sandbox` and an ordinary bridge network. It accepts
-`CONNECT` to port 443 and plain HTTP, but only for hosts in the allowlist, and
-answers 403 to everything else.
+`CONNECT` to port 443 for hosts in the allowlist, and plain HTTP to
+`host.lima.internal:8000`, which Colima maps to oMLX on the Mac's loopback. It
+answers 403 to everything else, including other ports on the Mac.
 
 `HTTPS_PROXY` is set so that dirge, git and curl use the proxy. Setting it
 doesn't enforce anything on its own: a program that ignores it simply can't
