@@ -67,6 +67,10 @@
         program = "${self.packages.${darwin}.default}/bin/agent-sandbox";
       };
 
+      homeManagerModules.default = import ./nix/home-module.nix {
+        package = self.packages.${darwin}.default;
+      };
+
       formatter.${darwin} = dpkgs.nixfmt-rfc-style;
     };
 }

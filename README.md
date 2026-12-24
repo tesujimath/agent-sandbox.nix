@@ -18,11 +18,29 @@ These are its built-in denies for `rm -rf /`, `dd`, `mkfs` and the like.
 They're redundant in the container, because the agent has no capabilities
 and no devices to damage.
 
+## Installing
+
+The flake's Home Manager module puts `agent-sandbox` on the PATH:
+
+```nix
+# flake inputs; not following nixpkgs keeps the images as built and tested here
+agent-sandbox.url = "github:tesujimath/agent-sandbox.nix";
+
+# Home Manager modules
+inputs.agent-sandbox.homeManagerModules.default
+
+# Home Manager config
+agent-sandbox.enable = true;
+```
+
+Or run it without installing, with
+`nix run github:tesujimath/agent-sandbox.nix -- <command> ...`.
+
 ## Usage
 
 ```sh
 export LOCALHOST_OMLX_APIKEY=...
-nix run ~/vc/smartly/agent-sandbox.nix -- run ~/vc/smartly/SomeProject
+agent-sandbox run ~/vc/smartly/SomeProject
 ```
 
 The default model is the one oMLX serves on the Mac at `127.0.0.1:8000`. To
