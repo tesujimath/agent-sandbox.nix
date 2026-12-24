@@ -12,6 +12,12 @@ Inside the container, dirge runs in `yolo` permission mode. The sandbox is
 the security boundary, so anything the agent does in there is accepted. See
 [RISKS.md](RISKS.md) for what that boundary does and doesn't cover.
 
+Yolo mode ignores all deny rules, including any in a project's own
+`.dirge/config.json`. dirge warns at startup that it is ignoring 6 deny rules.
+These are its built-in denies for `rm -rf /`, `dd`, `mkfs` and the like.
+They're redundant in the container, because the agent has no capabilities
+and no devices to damage.
+
 ## Usage
 
 ```sh
