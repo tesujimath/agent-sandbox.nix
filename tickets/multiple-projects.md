@@ -1,6 +1,8 @@
 # Mount several projects in one sandbox session
 
-Status: open. Raised 2026-12-24.
+Status: done 2026-12-24. Extra repos are read-only by default (`--with`),
+or writable per repo (`--with-rw`). In Emacs, `C-u M-x
+tesujimath/agent-shell-dirge-sandbox-start-agent` prompts for them.
 
 ## Problem
 

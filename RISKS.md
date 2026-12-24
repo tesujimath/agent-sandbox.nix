@@ -9,7 +9,7 @@ arbitrary shell commands. What matters is what can get out.
 
 | Risk | Mitigation |
 |---|---|
-| Reading files outside the project (home directory, `~/.ssh`, `~/.aws`, other repos) | The container mounts only the project directory. The VM mounts only `~/vc/smartly`. |
+| Reading files outside the project (home directory, `~/.ssh`, `~/.aws`, other repos) | The container mounts only the project directory, plus any repos you add with `--with` (read-only) or `--with-rw`. The VM mounts only `~/vc/smartly`. |
 | macOS Keychain, SSH agent, browser sessions | The agent runs in a Linux VM with no route to them and nothing forwarded. |
 | Credentials in agent config dirs (`~/.claude`, `~/.codex`, `~/.config/dirge`) | Not mounted. The dirge config is baked into the image, and dirge's state lives in a Docker volume. |
 | Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt` on port 443, and oMLX on the Mac. With `--open` this no longer holds; see risk 9. |
@@ -28,6 +28,9 @@ arbitrary shell commands. What matters is what can get out.
 ## Remaining, and what could be done
 
 ### 1. Files in the project that run on the Mac later (highest risk)
+
+This applies to every writable repo: the project and any added with
+`--with-rw`.
 
 The agent can write anything in the project, and some of it runs outside the
 sandbox:

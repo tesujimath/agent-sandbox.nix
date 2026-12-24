@@ -31,11 +31,22 @@ use modelhub instead, set `MODELHUB_QWEN_APIKEY` and add
 
 | Command | What it does |
 |---|---|
-| `run [--open] <project> [dirge args]` | Run dirge's TUI in the sandbox on `<project>` |
-| `acp [--open] <project> [dirge args]` | Run dirge as an ACP agent on stdio, for an editor such as Emacs agent-shell |
-| `shell [--open] <project>` | Open bash in the sandbox instead, e.g. to check what the agent can see |
+| `run [options] <project> [dirge args]` | Run dirge's TUI in the sandbox on `<project>` |
+| `acp [options] <project> [dirge args]` | Run dirge as an ACP agent on stdio, for an editor such as Emacs agent-shell |
+| `shell [options] <project>` | Open bash in the sandbox instead, e.g. to check what the agent can see |
 | `forget <project>` | Delete the project's dirge data volume, which holds dirge's global memory |
 | `vm-start`, `vm-stop` | Start or stop the `agent-sandbox` Colima VM |
+
+| Option | What it does |
+|---|---|
+| `--open` | Allow the whole public internet; see below |
+| `--with <repo>` | Also mount another repo, read-only. Repeatable |
+| `--with-rw <repo>` | Also mount another repo, writable. Repeatable |
+
+Extra repos have to pass the same checks as the project, and are mounted at
+their Mac paths too. In writable ones, `.git/hooks` and `.git/config` are
+still read-only. dirge's working directory and memory volume belong to the
+project.
 
 `--open` gives the agent the whole public internet on ports 80 and 443, and
 turns on dirge's `websearch` and `webfetch` tools. The Mac, the VM and private
@@ -74,7 +85,9 @@ The image trusts the Zscaler corporate roots taken from
 
 ## Using it from Emacs agent-shell
 
-agent-shell can start `agent-sandbox acp <project>` as a custom agent. Over
+agent-shell can start `agent-sandbox acp <project>` as a custom agent. Ask
+for extra repos when you start the session, not from config inside the
+project, because the agent can write there. Over
 ACP, stdout carries only JSON-RPC, and the launcher's own output goes to
 stderr.
 
