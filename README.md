@@ -31,10 +31,19 @@ use modelhub instead, set `MODELHUB_QWEN_APIKEY` and add
 
 | Command | What it does |
 |---|---|
-| `run <project> [dirge args]` | Run dirge in the sandbox on `<project>` |
-| `shell <project>` | Open bash in the sandbox instead, e.g. to check what the agent can see |
+| `run [--open] <project> [dirge args]` | Run dirge's TUI in the sandbox on `<project>` |
+| `acp [--open] <project> [dirge args]` | Run dirge as an ACP agent on stdio, for an editor such as Emacs agent-shell |
+| `shell [--open] <project>` | Open bash in the sandbox instead, e.g. to check what the agent can see |
 | `forget <project>` | Delete the project's dirge data volume, which holds dirge's global memory |
 | `vm-start`, `vm-stop` | Start or stop the `agent-sandbox` Colima VM |
+
+`--open` gives the agent the whole public internet on ports 80 and 443, and
+turns on dirge's `websearch` and `webfetch` tools. The Mac, the VM and private
+networks stay unreachable. See [RISKS.md](RISKS.md) for what this gives up.
+
+The project is mounted in the container at the same path as on the Mac, so
+paths in the agent's output work in your editor. Each run gets its own proxy
+and network, so several sessions can share a project.
 
 The first `run` creates the Colima VM and loads the images. After that, a run
 only reloads the images when the flake's outputs change.
@@ -55,12 +64,34 @@ set `AGENT_SANDBOX_ROOT`. Changing the mount of an existing VM requires
 | `agent-sandbox.sh` | The launcher script |
 
 The dirge config is baked into the image at `/etc/dirge/config.json`. It
-points at oMLX on the Mac, with Datacom modelhub as a second provider, turns off the default Exa MCP server and the web
-tools, and sets `yolo` mode. A project's own `.dirge/config.json` is merged on
+points at oMLX on the Mac, with Datacom modelhub as a second provider. It
+turns off the default Exa MCP server and, unless `--open` is given, the web
+tools. It also sets `yolo` mode. A project's own `.dirge/config.json` is merged on
 top of it.
 
 The image trusts the Zscaler corporate roots taken from
 `devtools-infra.nix`.
+
+## Using it from Emacs agent-shell
+
+agent-shell can start `agent-sandbox acp <project>` as a custom agent. Over
+ACP, stdout carries only JSON-RPC, and the launcher's own output goes to
+stderr.
+
+agent-shell answers an agent's `fs/read_text_file` and `fs/write_text_file`
+requests for any path on the Mac. It does this even when it advertises those
+capabilities as off. dirge never sends them, but anything running in the
+container can write to dirge's stdout. The Emacs config for the sandboxed
+agent therefore has to refuse every agent-to-client request except
+`session/request_permission`. A sandbox is only as strong as that guard.
+
+dirge's ACP mode doesn't support resuming a session after the process exits.
+It denies any tool call that would need approval, so it relies on `yolo`
+mode.
+
+When Emacs closes a session it kills the launcher outright. The launcher
+can't clean up after itself, so the next launch removes any proxy and network
+left behind.
 
 ## Requirements
 
@@ -76,6 +107,12 @@ container is on both `sandbox` and an ordinary bridge network. It accepts
 `CONNECT` to port 443 for hosts in the allowlist, and plain HTTP to
 `host.lima.internal:8000`, which Colima maps to oMLX on the Mac's loopback. It
 answers 403 to everything else, including other ports on the Mac.
+
+With `--open`, the proxy uses its second config instead. That config allows
+any host on ports 80 and 443 (`CONNECT` on 443 only), unless the host resolves
+to a loopback, private, link-local, CGNAT or multicast address. Squid checks
+every address a name resolves to, so a public name pointing at a private
+address is refused too. oMLX is reachable the same way as before.
 
 `HTTPS_PROXY` is set so that dirge, git and curl use the proxy. Setting it
 doesn't enforce anything on its own: a program that ignores it simply can't

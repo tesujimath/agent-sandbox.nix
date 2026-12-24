@@ -65,25 +65,51 @@ let
       defaultBranch = main
   '';
 
-  squidConfig = pkgs.writeTextDir "etc/squid/squid.conf" ''
+  squidCommon = ''
     http_port 3128
 
-    acl allowed dstdomain ${lib.concatStringsSep " " allowlist}
-    acl SSL_ports port 443
     acl CONNECT method CONNECT
     acl omlx dstdomain -n ${omlx.host}
     acl omlx_port port ${toString omlx.port}
+  '';
+
+  squidTail = ''
+    cache deny all
+    pid_filename none
+    logfile_rotate 0
+    access_log stdio:/dev/stdout
+    cache_log /dev/stderr
+  '';
+
+  # compose.yml picks one by name: allowlist or open.
+  allowlistSquidConfig = pkgs.writeTextDir "etc/squid/allowlist.conf" ''
+    ${squidCommon}
+    acl allowed dstdomain ${lib.concatStringsSep " " allowlist}
+    acl SSL_ports port 443
 
     http_access allow CONNECT allowed SSL_ports
     # host.lima.internal is the Mac's loopback, so allow only oMLX's port.
     http_access allow !CONNECT omlx omlx_port
     http_access deny all
 
-    cache deny all
-    pid_filename none
-    logfile_rotate 0
-    access_log stdio:/dev/stdout
-    cache_log /dev/stderr
+    ${squidTail}
+  '';
+
+  # Any public host, but nothing that resolves to the Mac, the VM, the LAN or
+  # corporate networks. `dst` checks every address a name resolves to.
+  openSquidConfig = pkgs.writeTextDir "etc/squid/open.conf" ''
+    ${squidCommon}
+    acl web_ports port 80 443
+    acl SSL_ports port 443
+    acl non_public dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 ::/128 ::1 fc00::/7 fe80::/10 ff00::/8
+
+    http_access allow !CONNECT omlx omlx_port
+    http_access deny non_public
+    http_access deny CONNECT !SSL_ports
+    http_access allow web_ports
+    http_access deny all
+
+    ${squidTail}
   '';
 in
 {
@@ -120,13 +146,13 @@ in
       gitConfig
     ];
     fakeRootCommands = ''
-      mkdir -p ./home/agent/.local/share/dirge ./work ./tmp
-      chown -R ${uid}:${uid} ./home/agent ./work
+      mkdir -p ./home/agent/.local/share/dirge ./tmp
+      chown -R ${uid}:${uid} ./home/agent
       chmod 1777 ./tmp
     '';
     config = {
       User = "${uid}:${uid}";
-      WorkingDir = "/work";
+      WorkingDir = "/home/agent";
       Entrypoint = [ "dirge" ];
       Env = [
         "HOME=/home/agent"
@@ -145,7 +171,8 @@ in
     contents = [
       pkgs.squid
       dockerTools.fakeNss
-      squidConfig
+      allowlistSquidConfig
+      openSquidConfig
     ];
     fakeRootCommands = ''
       mkdir -p ./tmp
@@ -157,8 +184,8 @@ in
         "squid"
         "-N"
         "-f"
-        "/etc/squid/squid.conf"
       ];
+      Cmd = [ "/etc/squid/allowlist.conf" ];
     };
   };
 }

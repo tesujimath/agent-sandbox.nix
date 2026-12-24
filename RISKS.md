@@ -12,9 +12,10 @@ arbitrary shell commands. What matters is what can get out.
 | Reading files outside the project (home directory, `~/.ssh`, `~/.aws`, other repos) | The container mounts only the project directory. The VM mounts only `~/vc/smartly`. |
 | macOS Keychain, SSH agent, browser sessions | The agent runs in a Linux VM with no route to them and nothing forwarded. |
 | Credentials in agent config dirs (`~/.claude`, `~/.codex`, `~/.config/dirge`) | Not mounted. The dirge config is baked into the image, and dirge's state lives in a Docker volume. |
-| Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt` on port 443, and oMLX on the Mac. |
+| Sending data to arbitrary hosts | The internal network has no route out. The proxy allows only `allowlist.txt` on port 443, and oMLX on the Mac. With `--open` this no longer holds; see risk 9. |
 | DNS exfiltration | The internal network can't resolve external names. Only the proxy does DNS. |
-| Reaching the Mac, the LAN or corporate services | The internal network has no gateway. The proxy's allowlist excludes them, except oMLX on the Mac's port 8000, and only by the name `host.lima.internal`. |
+| Reaching the Mac, the LAN or corporate services | The internal network has no gateway. The proxy's allowlist excludes them, except oMLX on the Mac's port 8000, and only by the name `host.lima.internal`. With `--open`, the proxy refuses any host that resolves to a loopback, private, link-local or CGNAT address, which also covers Zscaler Private Access apps. |
+| An editor acting on the Mac for the agent over ACP | The agent-shell config refuses all agent-to-client requests except permission prompts. See risk 10. |
 | Git hooks that run on the Mac | `.git/hooks` is mounted read-only. |
 | `.git/config` settings that run commands on the Mac (`core.fsmonitor`, `core.hooksPath`, `core.sshCommand`, filter drivers, aliases) | `.git/config` is mounted read-only. |
 | Root inside the container, adding capabilities, setuid | Runs as UID 1000, with `cap_drop: ALL` and `no-new-privileges`. |
@@ -132,3 +133,31 @@ the rest of the image come from nixpkgs.
 
 What you can do: read the dirge changelog or diff before running
 `nix flake update dirge`.
+
+### 9. `--open` lets data leave to any public host
+
+With `--open`, anything the agent can read can be sent to any public host:
+the project, its git history, and the model API keys in the container's
+environment. The oMLX key is useless off the Mac. The modelhub key, if set,
+would work from anywhere. The protections for the Mac itself are unchanged.
+
+Web content is also a much larger source of prompt injection than the
+project alone.
+
+What you can do:
+
+- Use `--open` only for projects you'd be happy to see published.
+- Leave `MODELHUB_QWEN_APIKEY` unset for `--open` runs that use oMLX.
+
+### 10. The ACP client is outside the sandbox
+
+Over ACP, the agent sends requests to the editor, which runs on the Mac.
+agent-shell serves `fs/read_text_file` and `fs/write_text_file` for any Mac
+path, even when it has advertised those capabilities as off. Saving through
+Emacs also runs your save hooks and formatters. dirge doesn't send these
+requests, but any process in the container can write to dirge's stdout. The
+sandbox therefore depends on the Emacs config refusing them.
+
+What you can do: keep that guard as an allowlist, so a new kind of request in
+a future agent-shell version is refused by default. Have the sandboxed agent
+refuse to start if the guard isn't in place.

@@ -8,10 +8,14 @@ export DOCKER_HOST="unix://$HOME/.colima/$profile/docker.sock"
 usage() {
   cat <<EOF
 Usage:
-  agent-sandbox run <project-dir> [dirge args...]   run dirge in the sandbox
-  agent-sandbox shell <project-dir>                 bash in the sandbox instead of dirge
+  agent-sandbox run [--open] <project-dir> [dirge args...]   run dirge in the sandbox
+  agent-sandbox acp [--open] <project-dir> [dirge args...]   dirge as an ACP agent on stdio, for editors
+  agent-sandbox shell [--open] <project-dir>                 bash in the sandbox instead of dirge
   agent-sandbox forget <project-dir>                delete the project's dirge memory volume
   agent-sandbox vm-start | vm-stop                  manage the dedicated Colima VM
+
+--open allows any public host on ports 80 and 443, and turns on dirge's web
+tools. The Mac and private networks stay unreachable.
 
 Projects must be git clones (not worktrees) under $root.
 The VM mounts only that directory; override with AGENT_SANDBOX_ROOT.
@@ -56,34 +60,72 @@ project_args() {
   fi
   mkdir -p "$PROJECT_DIR/.git/hooks"
   name="$(basename "$PROJECT_DIR" | tr -c 'a-zA-Z0-9_-' '-' | tr '[:upper:]' '[:lower:]')"
-  compose=(docker-compose -f "$COMPOSE_FILE" -p "agent-sandbox-${name%-}")
+  name="${name%-}"
+  DIRGE_DATA_VOLUME="agent-sandbox-${name}_dirge-data"
+  export DIRGE_DATA_VOLUME
+  # One compose project per run, so concurrent sessions on the same project
+  # each get their own proxy and network.
+  compose=(docker-compose -f "$COMPOSE_FILE" -p "agent-sandbox-${name}-$$")
+}
+
+# Editors kill the launcher with SIGKILL, so its EXIT trap never tears down
+# the run. Each run's compose project ends in the launcher's PID; take down
+# any whose launcher has gone.
+reap_orphans() {
+  local project
+  for project in $(docker ps -a --filter label=com.docker.compose.project \
+    --format '{{.Label "com.docker.compose.project"}}' | sort -u); do
+    [[ $project =~ ^agent-sandbox-.+-([0-9]+)$ ]] || continue
+    ps -p "${BASH_REMATCH[1]}" >/dev/null && continue
+    docker-compose -f "$COMPOSE_FILE" -p "$project" down
+  done
 }
 
 prepare() {
   vm_start
   load_image "$AGENT_IMAGE" "$AGENT_IMAGE_TARBALL"
   load_image "$PROXY_IMAGE" "$PROXY_IMAGE_TARBALL"
+  if ! docker volume inspect "$DIRGE_DATA_VOLUME" >/dev/null 2>&1; then
+    docker volume create "$DIRGE_DATA_VOLUME" >/dev/null
+  fi
+  reap_orphans
 }
 
 run_in_sandbox() {
-  local status=0
-  "${compose[@]}" run --rm "$@" || status=$?
-  "${compose[@]}" down
-  return "$status"
+  trap '"${compose[@]}" down >&2' EXIT
+  "${compose[@]}" run --rm "$@"
+}
+
+require_api_key() {
+  if [[ -z "${LOCALHOST_OMLX_APIKEY:-}${MODELHUB_QWEN_APIKEY:-}" ]]; then
+    echo "error: set LOCALHOST_OMLX_APIKEY (oMLX, the default) or MODELHUB_QWEN_APIKEY (with --provider datacom-modelhub-local-slm)" >&2
+    exit 1
+  fi
 }
 
 cmd="${1:-}"
 shift || true
+export PROXY_POLICY=allowlist WEB_TOOLS=0
+if [[ "${1:-}" == --open ]]; then
+  PROXY_POLICY=open
+  WEB_TOOLS=1
+  shift
+fi
 case "$cmd" in
   run)
-    if [[ -z "${LOCALHOST_OMLX_APIKEY:-}${MODELHUB_QWEN_APIKEY:-}" ]]; then
-      echo "error: set LOCALHOST_OMLX_APIKEY (oMLX, the default) or MODELHUB_QWEN_APIKEY (with --provider datacom-modelhub-local-slm)" >&2
-      exit 1
-    fi
+    require_api_key
     project_args "$@"
     shift
     prepare
     run_in_sandbox dirge "$@"
+    ;;
+  acp)
+    require_api_key
+    project_args "$@"
+    shift
+    # stdout is the ACP channel, so everything else goes to stderr.
+    prepare >&2
+    run_in_sandbox -T dirge --acp "$@"
     ;;
   shell)
     project_args "$@"
@@ -92,7 +134,7 @@ case "$cmd" in
     ;;
   forget)
     project_args "$@"
-    "${compose[@]}" down --volumes
+    docker volume rm "$DIRGE_DATA_VOLUME"
     ;;
   vm-start) vm_start ;;
   vm-stop) colima stop -p "$profile" ;;

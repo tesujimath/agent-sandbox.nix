@@ -1,6 +1,7 @@
-# Driven by agent-sandbox.sh, which sets the image names and PROJECT_DIR and
-# uses a per-project compose project name, so each project gets its own
-# dirge-data volume.
+# Driven by agent-sandbox.sh, which sets the image names, PROJECT_DIR and
+# DIRGE_DATA_VOLUME. Each run is its own compose project, so concurrent
+# sessions don't share or tear down each other's proxy. The data volume is
+# per project and outlives runs.
 
 services:
   dirge:
@@ -14,7 +15,17 @@ services:
     cpus: 4
     mem_limit: 6g
     pids_limit: 1024
+    # The Mac path, so paths match between the container and the editor.
+    working_dir: ${PROJECT_DIR:?}
     environment:
+      # Set to 1 by `--open`.
+      WEBSEARCH_ENABLED: ${WEB_TOOLS:-0}
+      WEBFETCH_ENABLED: ${WEB_TOOLS:-0}
+      # webfetch rejects the proxy's own private address. The proxy blocks
+      # private and metadata addresses itself.
+      DIRGE_WEBFETCH_ALLOW_PRIVATE: "1"
+      # Exa's free tier rate-limits the shared Zscaler egress addresses.
+      DIRGE_WEBSEARCH_PROVIDER: parallel
       LOCALHOST_OMLX_APIKEY: ${LOCALHOST_OMLX_APIKEY:-}
       MODELHUB_QWEN_APIKEY: ${MODELHUB_QWEN_APIKEY:-}
       HTTPS_PROXY: http://proxy:3128
@@ -22,14 +33,15 @@ services:
       https_proxy: http://proxy:3128
       http_proxy: http://proxy:3128
     volumes:
-      - ${PROJECT_DIR:?}:/work
+      - ${PROJECT_DIR:?}:${PROJECT_DIR:?}
       # Anything here would run on the Mac the next time git runs there.
-      - ${PROJECT_DIR:?}/.git/hooks:/work/.git/hooks:ro
-      - ${PROJECT_DIR:?}/.git/config:/work/.git/config:ro
+      - ${PROJECT_DIR:?}/.git/hooks:${PROJECT_DIR:?}/.git/hooks:ro
+      - ${PROJECT_DIR:?}/.git/config:${PROJECT_DIR:?}/.git/config:ro
       - dirge-data:/home/agent/.local/share/dirge
 
   proxy:
     image: ${PROXY_IMAGE:?}
+    command: ["/etc/squid/${PROXY_POLICY:-allowlist}.conf"]
     networks: [sandbox, egress]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -41,4 +53,6 @@ networks:
   egress: {}
 
 volumes:
-  dirge-data: {}
+  dirge-data:
+    name: ${DIRGE_DATA_VOLUME:?}
+    external: true
