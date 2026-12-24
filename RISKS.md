@@ -37,7 +37,8 @@ sandbox:
   A `shellHook` added by the agent runs on the Mac the next time you `cd` in.
 - Build and test entry points you run on the Mac: `Makefile`,
   `package.json` scripts, `*.csproj` build targets, test files.
-- Editor and tool config: `.vscode/tasks.json` and `.vscode/settings.json`,
+- Editor and tool config: `.dir-locals.el` (Emacs applies it to the
+  agent-shell buffer too), `.vscode/tasks.json` and `.vscode/settings.json`,
   `.claude/settings.json` hooks and `.mcp.json`, and `.dirge/` if you ever run
   dirge outside the sandbox.
 - `.github/workflows/`: if pushed, they run in CI with CI's secrets.
